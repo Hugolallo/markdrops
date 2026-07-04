@@ -1,0 +1,9 @@
+node_modules/
+dist/
+
+# Vendored browser bundles — regenerated from node_modules by `npm run vendor`
+# (runs on postinstall). Not checked in.
+src/renderer/vendor/
+
+# macOS
+.DS_Store

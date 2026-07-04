@@ -1,0 +1,15 @@
+# Packaging config — staged for later. Run `npm run dist` when ready to build a
+# .dmg. No code signing / notarization set up yet (recipients right-click → Open
+# to bypass Gatekeeper). Nothing here blocks adding signing later.
+appId: com.hugolallo.markdrops
+productName: Markdrops
+directories:
+  output: dist
+files:
+  - src/**/*
+  - package.json
+mac:
+  category: public.app-category.productivity
+  icon: assets/icon.icns
+  target:
+    - dmg

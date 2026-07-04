@@ -1,0 +1,23 @@
+{
+  "name": "markdrops",
+  "version": "0.1.0",
+  "description": "Markdrops — write in Markdown, publish drafts to WordPress in one click, copy rich text/HTML. Local macOS app.",
+  "main": "src/main/index.js",
+  "author": "Hugo Lallo",
+  "license": "MIT",
+  "scripts": {
+    "vendor": "mkdir -p src/renderer/vendor && cp node_modules/markdown-it/dist/markdown-it.min.js src/renderer/vendor/markdown-it.min.js && cp node_modules/turndown/dist/turndown.js src/renderer/vendor/turndown.js",
+    "start": "npm run vendor && electron .",
+    "postinstall": "npm run vendor",
+    "test": "node --test",
+    "dist": "npm run vendor && electron-builder"
+  },
+  "dependencies": {
+    "markdown-it": "^14.1.0",
+    "turndown": "^7.2.4"
+  },
+  "devDependencies": {
+    "electron": "^32.0.0",
+    "electron-builder": "^25.0.0"
+  }
+}

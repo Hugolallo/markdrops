@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:;" />
+  <title>Markdrops</title>
+  <link rel="stylesheet" href="css/app.css" />
+  <link rel="stylesheet" href="css/preview.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="toolbar">
+      <div class="group">
+        <div class="dropdown" id="openDropdown">
+          <button id="btnFile">File ▾</button>
+          <div class="menu menu-left" id="openMenu" hidden>
+            <button id="btnNewFile" class="menu-item">New File</button>
+            <button id="btnSaveAs" class="menu-item">Save As…</button>
+            <div class="menu-sep"></div>
+            <button id="btnOpenFolder" class="menu-item">Open Folder…</button>
+            <button id="btnOpenFile" class="menu-item">Open File…</button>
+            <div class="menu-sep"></div>
+            <div class="menu-label">Recent</div>
+            <div id="recentList"></div>
+            <button id="btnClearRecents" class="menu-item subtle">Clear recent</button>
+          </div>
+        </div>
+      </div>
+      <div class="group segmented">
+        <button id="modePreview" class="active" disabled>Preview</button>
+        <button id="modeSource" disabled>Source</button>
+        <button id="modeVisual" disabled>Visual</button>
+      </div>
+      <div class="group">
+        <button id="btnSave" disabled>Save</button>
+      </div>
+      <div class="group right">
+        <div class="dropdown" id="connDropdown">
+          <button id="btnConn" class="conn" title="Active WordPress connection">
+            <span id="connDot" class="dot"></span>
+            <span id="connName">No connection</span>
+            <span class="caret">▾</span>
+          </button>
+          <div class="menu" id="connMenu" hidden>
+            <div id="connList"></div>
+            <div class="menu-sep"></div>
+            <button id="btnManageConns" class="menu-item">Manage connections…</button>
+          </div>
+        </div>
+        <div class="dropdown" id="exportDropdown">
+          <button id="btnExport" disabled>Export ▾</button>
+          <div class="menu" id="exportMenu" hidden>
+            <button id="btnCopyRich" class="menu-item">Copy Rich Text</button>
+            <button id="btnCopyHtml" class="menu-item">Copy HTML</button>
+            <button id="btnSaveHtml" class="menu-item">Save HTML…</button>
+          </div>
+        </div>
+        <button id="btnPublish" class="primary" disabled>Publish Draft</button>
+      </div>
+    </header>
+
+    <div id="body">
+      <aside id="sidebar">
+        <div id="sidebarHead">No folder open</div>
+        <ul id="fileList"></ul>
+      </aside>
+      <section id="editorWrap">
+        <textarea id="editor" spellcheck="false" placeholder="Markdown source…"></textarea>
+      </section>
+      <main id="previewWrap">
+        <div id="visualBar">
+          <button class="fmt" data-cmd="bold" title="Bold (⌘B)"><b>B</b></button>
+          <button class="fmt" data-cmd="italic" title="Italic (⌘I)"><i>I</i></button>
+          <span class="bar-sep"></span>
+          <button class="fmt" data-cmd="formatBlock" data-val="h2" title="Heading">H</button>
+          <button class="fmt" data-cmd="formatBlock" data-val="p" title="Normal text">¶</button>
+          <button class="fmt" data-cmd="insertUnorderedList" title="Bullet list">•</button>
+          <button class="fmt" data-cmd="insertOrderedList" title="Numbered list">1.</button>
+          <button class="fmt" data-cmd="formatBlock" data-val="blockquote" title="Quote">❝</button>
+          <span class="bar-sep"></span>
+          <button class="fmt" data-cmd="insertHorizontalRule" title="Divider / spacing">―</button>
+          <button id="fmtLink" title="Add link">🔗</button>
+          <span class="bar-sep"></span>
+          <button id="btnEmoji" title="Insert emoji">😀 ▾</button>
+          <div class="menu emoji-panel" id="emojiPanel" hidden></div>
+          <span class="spacer"></span>
+          <button class="fmt" data-cmd="removeFormat" title="Clear formatting">Clear</button>
+        </div>
+        <article id="preview" class="markdown-body">
+          <p class="empty">Open a folder or a Markdown file to begin.</p>
+        </article>
+      </main>
+    </div>
+
+    <footer id="statusbar"><span id="status"></span></footer>
+  </div>
+
+  <!-- Connection manager modal -->
+  <div id="settingsOverlay" class="overlay hidden">
+    <div class="modal wide">
+      <h2>WordPress Connections</h2>
+      <div class="conn-manager">
+        <div class="conn-listcol">
+          <ul id="connManagerList"></ul>
+          <button id="btnAddConn">+ Add connection</button>
+        </div>
+        <div class="conn-formcol">
+          <p class="hint">Self-hosted WordPress. Create an Application Password under
+            <em>Users → Profile → Application Passwords</em>. Site must use HTTPS.</p>
+          <label>Name<input id="setName" type="text" placeholder="My blog" /></label>
+          <label>Site URL<input id="setSite" type="text" placeholder="https://yourblog.com" /></label>
+          <label>Username<input id="setUser" type="text" placeholder="admin" /></label>
+          <label>Application Password
+            <input id="setPass" type="password" placeholder="xxxx xxxx xxxx xxxx" />
+          </label>
+          <p class="hint" id="passHint"></p>
+          <div class="form-row">
+            <button id="btnTest">Test</button>
+            <span id="testResult"></span>
+            <span class="spacer"></span>
+            <button id="btnDeleteConn" class="danger">Delete</button>
+            <button id="btnSaveConn" class="primary">Save</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <span class="spacer"></span>
+        <button id="btnCloseSettings">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/markdown-it.min.js"></script>
+  <script src="vendor/turndown.js"></script>
+  <script src="js/renderer.js"></script>
+</body>
+</html>

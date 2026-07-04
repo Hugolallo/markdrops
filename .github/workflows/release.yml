@@ -27,7 +27,10 @@ jobs:
       - run: npm test
 
       - name: Build universal DMG (unsigned)
-        run: npx electron-builder --mac dmg --universal
+        # --publish never: electron-builder only builds; the release upload is
+        # handled by the action below (electron-builder would otherwise try to
+        # publish on its own and require a GH_TOKEN).
+        run: npx electron-builder --mac dmg --universal --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 

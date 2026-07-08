@@ -4,6 +4,10 @@ const fs = require('fs');
 const settings = require('./settings');
 const recents = require('./recents');
 const wp = require('./wordpress');
+const { resolveFeaturedImage } = require('./core/frontmatter');
+const { mimeForImage } = require('./core/media');
+
+const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif'];
 
 let mainWindow = null;
 let currentWatcher = null; // fs.watch handle for the open file
@@ -144,11 +148,46 @@ ipcMain.handle('wp:test', async (_e, id) => {
   return wp.testConnection(creds);
 });
 
-// Publish always uses the active connection.
-ipcMain.handle('wp:publish', async (_e, { title, html }) => {
+// Read-only: introspect the active connection (what a post is, media cap).
+ipcMain.handle('wp:inspect', async () => {
   const creds = settings.getActiveCreds();
   if (!creds.site) throw new Error('No active WordPress connection. Add or select one in Settings.');
-  return wp.publishDraft(creds, { title, html });
+  return wp.inspectConnection(creds);
+});
+
+// Pick a local image for the banner. Returns { path, name } or null.
+ipcMain.handle('dialog:pickImage', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    filters: [{ name: 'Images', extensions: IMAGE_EXTS }],
+  });
+  if (canceled || !filePaths[0]) return null;
+  return { path: filePaths[0], name: path.basename(filePaths[0]) };
+});
+
+// Upload a local image and return its media id, or throw a clear error.
+async function uploadFeaturedImage(creds, absPath) {
+  if (!fs.existsSync(absPath)) throw new Error(`Banner image not found: ${absPath}`);
+  const mime = mimeForImage(absPath);
+  if (!mime) throw new Error('Banner must be an image (PNG, JPEG, GIF, WebP, SVG, or AVIF).');
+  const buffer = fs.readFileSync(absPath);
+  const { id } = await wp.uploadMedia(creds, { buffer, filename: path.basename(absPath), mime });
+  return id;
+}
+
+// Publish always uses the active connection. If a banner is resolved (picked
+// path or front-matter), it's uploaded to the Media Library first and set as
+// the post's featured image; a failed upload aborts before the post is created.
+ipcMain.handle('wp:publish', async (_e, { title, html, markdown, fileDir, imagePath }) => {
+  const creds = settings.getActiveCreds();
+  if (!creds.site) throw new Error('No active WordPress connection. Add or select one in Settings.');
+
+  let featuredMedia;
+  const bannerPath = resolveFeaturedImage({ markdown, fileDir, imagePath });
+  if (bannerPath) featuredMedia = await uploadFeaturedImage(creds, bannerPath);
+
+  const result = await wp.publishDraft(creds, { title, html, featuredMedia });
+  return { ...result, bannerUploaded: !!featuredMedia };
 });
 
 ipcMain.handle('shell:openExternal', async (_e, url) => {

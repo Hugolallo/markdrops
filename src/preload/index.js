@@ -22,7 +22,9 @@ contextBridge.exposeInMainWorld('api', {
   deleteProfile: (id) => ipcRenderer.invoke('wp:deleteProfile', id),
   setActiveProfile: (id) => ipcRenderer.invoke('wp:setActive', id),
   testWp: (id) => ipcRenderer.invoke('wp:test', id),
-  publishWp: (title, html) => ipcRenderer.invoke('wp:publish', { title, html }),
+  inspectWp: () => ipcRenderer.invoke('wp:inspect'),
+  publishWp: (payload) => ipcRenderer.invoke('wp:publish', payload),
+  pickImage: () => ipcRenderer.invoke('dialog:pickImage'),
 
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
 

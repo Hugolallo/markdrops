@@ -20,25 +20,65 @@ const body = $('body');
 
 // The open document. `text` is the in-memory Markdown source (what the editor
 // shows and what publish/copy/save all derive from — not necessarily disk).
-const doc = { path: null, text: '', dirty: false };
+// `banner` is a picked featured-image override ({path,name}); null means fall
+// back to the `featured_image` front-matter value at publish time.
+const doc = { path: null, text: '', dirty: false, banner: null };
+
+// Front matter: strip a leading `---...---` block before rendering so it never
+// shows up as body text, and read the featured_image / banner key so the Banner
+// menu can show what will be used by default. The authoritative parse (and path
+// resolution + upload) happens in the main process.
+const FM_BLOCK = /^﻿?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+function stripFrontMatter(text) { return String(text || '').replace(FM_BLOCK, ''); }
+function frontMatterImage(text) {
+  const m = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---/.exec(String(text || ''));
+  if (!m) return null;
+  const line = m[1].split(/\r?\n/).find((l) => /^\s*(featured_image|banner)\s*:/.test(l));
+  if (!line) return null;
+  const v = line.replace(/^\s*\w+\s*:\s*/, '').trim().replace(/^['"]|['"]$/g, '');
+  return v || null;
+}
 let currentDir = null;  // folder the sidebar is showing; default location for new files
 let previewCss = '';    // cached preview.css text, for standalone/saved HTML
 
-const exportButtons = ['btnExport', 'btnPublish',
+const exportButtons = ['btnExport', 'btnPublish', 'btnBanner',
   'modePreview', 'modeSource', 'modeVisual'];
 function setExportEnabled(on) { exportButtons.forEach((id) => { $(id).disabled = !on; }); }
 
 // View mode: 'preview' (read-only) | 'source' (markdown textarea) | 'visual' (WYSIWYG).
 let mode = 'preview';
 
-// Re-render the preview from the current Markdown source.
-function renderPreview() { preview.innerHTML = md.render(doc.text); }
+// Re-render the preview from the current Markdown source (front matter stripped).
+function renderPreview() {
+  preview.innerHTML = md.render(stripFrontMatter(doc.text));
+  updateBannerMenu();
+}
+
+// Reflect the effective banner in the Banner menu: an explicit override wins,
+// else the front-matter value, else none.
+function updateBannerMenu() {
+  const cur = $('bannerCurrent');
+  const btn = $('btnBanner');
+  if (!cur || !btn) return;
+  const fm = frontMatterImage(doc.text);
+  if (doc.banner) cur.textContent = `Banner: ${doc.banner.name} (override)`;
+  else if (fm) cur.textContent = `Banner: ${fm} (front-matter)`;
+  else cur.textContent = 'Banner: none';
+  btn.classList.toggle('set', !!(doc.banner || fm));
+  $('btnClearBanner').disabled = !doc.banner;
+}
 
 // Pull the current view's content back into doc.text (the Markdown source of
 // truth). Source mode already mirrors on input; Visual mode converts HTML->MD.
 function syncDocFromView() {
   if (mode === 'source') doc.text = editor.value;
-  else if (mode === 'visual') doc.text = td.turndown(preview.innerHTML).trim() + '\n';
+  else if (mode === 'visual') {
+    // The Visual view renders the body only (front matter is stripped for
+    // display), so re-attach the original front-matter block after turndown
+    // or it would be silently dropped from the source.
+    const fm = doc.text.match(FM_BLOCK);
+    doc.text = (fm ? fm[0].replace(/\r?\n?$/, '\n') : '') + td.turndown(preview.innerHTML).trim() + '\n';
+  }
 }
 
 function setMode(next) {
@@ -79,7 +119,7 @@ function status(msg, kind = '') {
 
 // Title = first level-1 heading text, else the filename without extension.
 function deriveTitle(markdown, path) {
-  const m = markdown.match(/^\s*#\s+(.+?)\s*$/m);
+  const m = stripFrontMatter(markdown).match(/^\s*#\s+(.+?)\s*$/m);
   if (m) return m[1].replace(/[*_`#]/g, '').trim();
   const base = (path || 'Untitled').split('/').pop();
   return base.replace(/\.(md|markdown)$/i, '');
@@ -109,6 +149,7 @@ function renderFileList(files, selected) {
 function loadContent(path, text) {
   doc.path = path;
   doc.text = text;
+  doc.banner = null; // picked override doesn't carry across documents
   editor.value = text;
   // Reset to read-only Preview on load, regardless of the previous mode.
   mode = 'preview';
@@ -193,6 +234,18 @@ function setupDropdown(btnId, menuId) {
 setupDropdown('btnFile', 'openMenu');
 setupDropdown('btnExport', 'exportMenu');
 setupDropdown('btnConn', 'connMenu');
+setupDropdown('btnBanner', 'bannerMenu');
+
+// Banner (featured image) override: pick a local image, or clear back to the
+// front-matter default. The upload happens at publish time in main.
+$('btnPickBanner').addEventListener('click', async () => {
+  const picked = await window.api.pickImage();
+  if (picked) { doc.banner = picked; updateBannerMenu(); status(`Banner set: ${picked.name}`, 'ok'); }
+});
+$('btnClearBanner').addEventListener('click', () => {
+  doc.banner = null;
+  updateBannerMenu();
+});
 
 // --- Recent files/folders --------------------------------------------------
 
@@ -249,8 +302,15 @@ $('btnPublish').addEventListener('click', async () => {
   status('Publishing draft to WordPress…');
   try {
     const title = deriveTitle(doc.text, doc.path);
-    const { editUrl } = await window.api.publishWp(title, preview.innerHTML);
-    status('Draft created in WordPress.', 'ok');
+    const fileDir = doc.path ? doc.path.slice(0, doc.path.lastIndexOf('/')) : null;
+    const { editUrl, bannerUploaded } = await window.api.publishWp({
+      title,
+      html: preview.innerHTML,
+      markdown: doc.text,
+      fileDir,
+      imagePath: doc.banner ? doc.banner.path : null,
+    });
+    status(bannerUploaded ? 'Draft created with banner.' : 'Draft created in WordPress.', 'ok');
     if (editUrl) {
       const el = $('status');
       const a = document.createElement('a');
@@ -532,6 +592,7 @@ function newFile() {
   if (doc.dirty && !confirm('You have unsaved changes. Discard them and start a new file?')) return;
   doc.path = null;
   doc.text = '';
+  doc.banner = null;
   editor.value = '';
   mode = 'source';
   body.classList.remove('mode-preview', 'mode-visual');

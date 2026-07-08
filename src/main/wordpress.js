@@ -2,6 +2,7 @@
 // Passwords over HTTP Basic Auth. Uses Node's built-in fetch. Pure helpers
 // (URL/auth/error mapping) live in ./core/wp-url.
 const { normalizeSite, authHeader, messageForStatus, adminEditUrl } = require('./core/wp-url');
+const { summarizeSchema, summarizeType, summarizeTaxonomies } = require('./core/wp-schema');
 
 // Map an unhappy Response to a thrown Error with a human message.
 async function fail(res) {
@@ -61,4 +62,40 @@ async function publishDraft({ site, user, appPassword }, { title, html }) {
   return { id: post.id, editUrl: adminEditUrl(origin, post.id, post.link) };
 }
 
-module.exports = { testConnection, publishDraft, normalizeSite };
+// Read-only introspection: ask the site what a post actually is, so we can
+// build the publish/metadata UI against ground truth rather than assumptions.
+// OPTIONS /posts → the writable field schema; GET /types/post → supported
+// features; GET /taxonomies → available taxonomies. Also confirms whether the
+// user can upload media (the capability the banner/featured-image work needs).
+async function inspectConnection({ site, user, appPassword }) {
+  const origin = normalizeSite(site);
+  if (!user || !appPassword) throw new Error('WordPress credentials are not set. Open Settings first.');
+  const headers = { Authorization: authHeader(user, appPassword) };
+
+  async function getJson(pathAndQuery, method = 'GET') {
+    const res = await withTimeout((signal) =>
+      fetch(`${origin}${pathAndQuery}`, { method, headers, signal })
+    );
+    if (!res.ok) await fail(res);
+    return res.json();
+  }
+
+  const [optionsBody, typeBody, taxBody, me] = await Promise.all([
+    getJson('/wp-json/wp/v2/posts', 'OPTIONS'),
+    getJson('/wp-json/wp/v2/types/post?context=edit'),
+    getJson('/wp-json/wp/v2/taxonomies?context=edit'),
+    getJson('/wp-json/wp/v2/users/me?context=edit'),
+  ]);
+
+  const caps = (me && me.capabilities) || {};
+  return {
+    site: origin,
+    user: me.name || me.slug || user,
+    schema: summarizeSchema(optionsBody),
+    type: summarizeType(typeBody),
+    taxonomies: summarizeTaxonomies(taxBody),
+    media: { canUpload: !!caps.upload_files },
+  };
+}
+
+module.exports = { testConnection, publishDraft, inspectConnection, normalizeSite };

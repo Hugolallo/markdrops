@@ -6,6 +6,7 @@ const recents = require('./recents');
 const wp = require('./wordpress');
 const { resolveFeaturedImage } = require('./core/frontmatter');
 const { mimeForImage } = require('./core/media');
+const { localImageSrcs, resolveLocalImage, rewriteImageSrcs } = require('./core/inline-images');
 
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif'];
 
@@ -175,19 +176,56 @@ async function uploadFeaturedImage(creds, absPath) {
   return id;
 }
 
-// Publish always uses the active connection. If a banner is resolved (picked
-// path or front-matter), it's uploaded to the Media Library first and set as
-// the post's featured image; a failed upload aborts before the post is created.
+// Upload every local <img> referenced in the HTML to the Media Library and
+// rewrite its src to the returned WordPress URL. Same-src duplicates upload
+// once. Images that can't be resolved, don't exist, or aren't a supported type
+// are skipped (left pointing at their original src) and counted; a genuine
+// upload error propagates and aborts the publish. Returns { html, uploaded,
+// skipped }.
+async function uploadInlineImages(creds, html, fileDir) {
+  const srcs = localImageSrcs(html);
+  if (!srcs.length) return { html, uploaded: 0, skipped: 0 };
+
+  const map = {};
+  let uploaded = 0;
+  let skipped = 0;
+  for (const src of srcs) {
+    const abs = resolveLocalImage(src, fileDir);
+    const mime = abs && mimeForImage(abs);
+    if (!abs || !mime || !fs.existsSync(abs)) { skipped++; continue; }
+    const { sourceUrl } = await wp.uploadMedia(creds, {
+      buffer: fs.readFileSync(abs),
+      filename: path.basename(abs),
+      mime,
+    });
+    map[src] = sourceUrl;
+    uploaded++;
+  }
+  return { html: rewriteImageSrcs(html, map), uploaded, skipped };
+}
+
+// Publish always uses the active connection. Local images are handled before
+// the post is created: any inline <img> pointing at a local file is uploaded
+// to the Media Library and its src rewritten to the live URL, and a resolved
+// banner (picked path or front-matter) is uploaded and set as the featured
+// image. A failed upload aborts before the post is created.
 ipcMain.handle('wp:publish', async (_e, { title, html, markdown, fileDir, imagePath }) => {
   const creds = settings.getActiveCreds();
   if (!creds.site) throw new Error('No active WordPress connection. Add or select one in Settings.');
+
+  const inline = await uploadInlineImages(creds, html, fileDir);
 
   let featuredMedia;
   const bannerPath = resolveFeaturedImage({ markdown, fileDir, imagePath });
   if (bannerPath) featuredMedia = await uploadFeaturedImage(creds, bannerPath);
 
-  const result = await wp.publishDraft(creds, { title, html, featuredMedia });
-  return { ...result, bannerUploaded: !!featuredMedia };
+  const result = await wp.publishDraft(creds, { title, html: inline.html, featuredMedia });
+  return {
+    ...result,
+    bannerUploaded: !!featuredMedia,
+    inlineUploaded: inline.uploaded,
+    inlineSkipped: inline.skipped,
+  };
 });
 
 ipcMain.handle('shell:openExternal', async (_e, url) => {

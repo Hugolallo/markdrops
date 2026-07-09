@@ -303,14 +303,19 @@ $('btnPublish').addEventListener('click', async () => {
   try {
     const title = deriveTitle(doc.text, doc.path);
     const fileDir = doc.path ? doc.path.slice(0, doc.path.lastIndexOf('/')) : null;
-    const { editUrl, bannerUploaded } = await window.api.publishWp({
+    const { editUrl, bannerUploaded, inlineUploaded, inlineSkipped } = await window.api.publishWp({
       title,
       html: preview.innerHTML,
       markdown: doc.text,
       fileDir,
       imagePath: doc.banner ? doc.banner.path : null,
     });
-    status(bannerUploaded ? 'Draft created with banner.' : 'Draft created in WordPress.', 'ok');
+    const bits = ['Draft created'];
+    if (bannerUploaded) bits.push('banner set');
+    if (inlineUploaded) bits.push(`${inlineUploaded} image${inlineUploaded === 1 ? '' : 's'} uploaded`);
+    let msg = bits.join(' — ') + '.';
+    if (inlineSkipped) msg += ` ${inlineSkipped} local image${inlineSkipped === 1 ? '' : 's'} skipped (missing or unsupported).`;
+    status(msg, inlineSkipped ? 'warn' : 'ok');
     if (editUrl) {
       const el = $('status');
       const a = document.createElement('a');

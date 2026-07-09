@@ -186,6 +186,7 @@ button.danger:hover:not(:disabled) { background: #5a2a2a; }
 }
 #status.error { color: #ff6b6b; }
 #status.ok { color: #58d18b; }
+#status.warn { color: #e0a94f; }
 
 /* Settings modal */
 .overlay {
